@@ -1,0 +1,14 @@
+#!/sbin/openrc-run
+name="netmon"
+description="Pi Zero W 24/7 Internet & Network Monitor"
+command="/usr/bin/python3"
+command_args="/opt/netmon/server.py"
+command_background=true
+pidfile="/run/netmon.pid"
+output_log="/var/log/netmon.log"
+error_log="/var/log/netmon.log"
+
+depend() {
+    need net
+    after networking wpa_supplicant
+}

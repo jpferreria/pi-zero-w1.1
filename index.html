@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Pi Zero NetMonitor</title>
+  <style>
+    :root {
+      --bg-light: #f4f6f9;
+      --bg-dark: #0d1117;
+      --surface-light: #ffffff;
+      --surface-dark: #161b22;
+      --surface-alt-light: #eef2f6;
+      --surface-alt-dark: #1f2630;
+      --border-light: #d8dee6;
+      --border-dark: #2c3440;
+      --text-light: #141923;
+      --text-dark: #e6edf3;
+      --muted-light: #596577;
+      --muted-dark: #8b949e;
+      --accent-light: #0969da;
+      --accent-dark: #58a6ff;
+      --ok-light: #1a7f37;
+      --ok-dark: #3fb950;
+      --warn-light: #9a6700;
+      --warn-dark: #d29922;
+      --err-light: #cf222e;
+      --err-dark: #f85149;
+
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --surface-alt: var(--surface-alt-light);
+      --border: var(--border-light);
+      --text: var(--text-light);
+      --muted: var(--muted-light);
+      --accent: var(--accent-light);
+      --ok: var(--ok-light);
+      --warn: var(--warn-light);
+      --err: var(--err-light);
+      --scrollbar-track: #e6ebf1;
+      --scrollbar-thumb: #6b7280;
+
+      @media (prefers-color-scheme: dark) {
+        --bg: var(--bg-dark);
+        --surface: var(--surface-dark);
+        --surface-alt: var(--surface-alt-dark);
+        --border: var(--border-dark);
+        --text: var(--text-dark);
+        --muted: var(--muted-dark);
+        --accent: var(--accent-dark);
+        --ok: var(--ok-dark);
+        --warn: var(--warn-dark);
+        --err: var(--err-dark);
+        --scrollbar-track: #161b22;
+        --scrollbar-thumb: #8b949e;
+      }
+
+      @supports (color: light-dark(white, black)) {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --ok: light-dark(var(--ok-light), var(--ok-dark));
+        --warn: light-dark(var(--warn-light), var(--warn-dark));
+        --err: light-dark(var(--err-light), var(--err-dark));
+        --scrollbar-track: light-dark(#e6ebf1, #161b22);
+        --scrollbar-thumb: light-dark(#6b7280, #8b949e);
+      }
+
+      color-scheme: light dark;
+      accent-color: var(--accent);
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 1.25rem;
+      display: grid;
+      gap: 1.25rem;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1rem 1.25rem;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .status-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 22%, transparent);
+      flex-shrink: 0;
+    }
+    .status-dot.down {
+      background: var(--err);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--err) 25%, transparent);
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.2rem;
+      letter-spacing: -0.01em;
+    }
+    .subtitle {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    button {
+      font: inherit;
+      cursor: pointer;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      padding: 0.45rem 0.85rem;
+      font-size: 0.875rem;
+      font-weight: 500;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    button:hover {
+      border-color: var(--accent);
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    button.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 1rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1rem 1.2rem;
+    }
+    .kpi-label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .kpi-value {
+      font-size: 1.65rem;
+      font-weight: 700;
+      margin: 0.2rem 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-meta {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.12rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .badge.ok {
+      background: color-mix(in srgb, var(--ok) 18%, transparent);
+      color: var(--ok);
+    }
+    .badge.err {
+      background: color-mix(in srgb, var(--err) 18%, transparent);
+      color: var(--err);
+    }
+    .badge.muted {
+      background: var(--surface-alt);
+      color: var(--muted);
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 0.85rem;
+    }
+    .section-head h2 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+    .range-group {
+      display: flex;
+      gap: 0.35rem;
+    }
+    .range-group button {
+      padding: 0.3rem 0.65rem;
+      font-size: 0.8rem;
+    }
+
+    .chart-box {
+      position: relative;
+      width: 100%;
+      overflow: hidden;
+    }
+    .chart-box svg {
+      width: 100%;
+      height: 240px;
+      display: block;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-top: 0.6rem;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+    }
+
+    .pi-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem 1.5rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .pi-bar strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* Responsive tables (Modern Web Guidance: container queries + sticky headers) */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(420px, 65vh);
+      container-type: inline-size;
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.88rem;
+    }
+    caption {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+      background: var(--surface-alt);
+    }
+    th, td {
+      text-align: left;
+      padding: 0.6rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      background: var(--surface);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    tbody tr:last-child td,
+    tbody tr:last-child th {
+      border-bottom: none;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.84em;
+    }
+
+    @container (width < 600px) {
+      table, thead, tbody, tr, th, td {
+        display: block;
+      }
+      thead {
+        display: none;
+      }
+      tr {
+        margin-block-end: 0.85rem;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        overflow: hidden;
+        background: var(--surface);
+      }
+      tbody th {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+        background: var(--surface-alt);
+      }
+      td {
+        white-space: normal;
+        border-bottom: 1px solid var(--border);
+      }
+      #devicesTable {
+        --label-2: "Name";
+        --label-3: "MAC Address";
+        --label-4: "Status";
+        --label-5: "Last Seen";
+        --label-6: "Actions";
+      }
+      #outagesTable {
+        --label-2: "Started";
+        --label-3: "Ended";
+        --label-4: "Duration";
+        --label-5: "Details";
+      }
+      td:nth-child(2)::before { content: var(--label-2) ": "; font-weight: 600; color: var(--muted); }
+      td:nth-child(3)::before { content: var(--label-3) ": "; font-weight: 600; color: var(--muted); }
+      td:nth-child(4)::before { content: var(--label-4) ": "; font-weight: 600; color: var(--muted); }
+      td:nth-child(5)::before { content: var(--label-5) ": "; font-weight: 600; color: var(--muted); }
+      td:nth-child(6)::before { content: var(--label-6) ": "; font-weight: 600; color: var(--muted); }
+    }
+
+    .row-actions {
+      display: inline-flex;
+      gap: 0.4rem;
+    }
+    .row-actions button {
+      padding: 0.22rem 0.55rem;
+      font-size: 0.78rem;
+    }
+    .speed-summary {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem 1.75rem;
+      margin-bottom: 0.85rem;
+      align-items: baseline;
+    }
+    .speed-metric {
+      font-size: 1.35rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .speed-metric small {
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--muted);
+    }
+    .toast {
+      position: fixed;
+      inset-block-end: 1.25rem;
+      inset-inline-end: 1.25rem;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--accent);
+      border-radius: 10px;
+      padding: 0.65rem 1rem;
+      font-size: 0.88rem;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .toast.show {
+      opacity: 1;
+    }
+    input[type="text"] {
+      font: inherit;
+      width: 100%;
+      padding: 0.55rem 0.75rem;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    /* Native Light-Dismiss Modal Dialog for Wi-Fi QR Code */
+    dialog {
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 0;
+      background: var(--surface);
+      color: var(--text);
+      max-width: 380px;
+      width: calc(100% - 2rem);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+    dialog::backdrop {
+      background-color: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(4px);
+    }
+    .dialog-inner {
+      padding: 1.4rem;
+      display: grid;
+      gap: 1rem;
+      text-align: center;
+    }
+    .dialog-inner h2 {
+      margin: 0;
+      font-size: 1.15rem;
+    }
+    .qr-frame {
+      background: #ffffff;
+      color: #111111;
+      padding: 1rem;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 220px;
+      border: 1px solid #d8dee6;
+    }
+    .qr-frame svg {
+      width: 210px;
+      height: 210px;
+      display: block;
+    }
+    .wifi-ssid-pill {
+      font-weight: 600;
+      font-size: 0.95rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      display: inline-block;
+      margin: 0 auto;
+    }
+    .dialog-actions {
+      display: flex;
+      justify-content: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <span id="statusDot" class="status-dot" aria-hidden="true"></span>
+        <div>
+          <h1 id="headline">Internet &amp; Network Monitor</h1>
+          <div id="subhead" class="subtitle">Loading live telemetry…</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="openWifiBtn" type="button" class="primary">Share Wi-Fi QR</button>
+        <button id="refreshBtn" type="button">Refresh</button>
+      </div>
+    </header>
+
+    <section class="kpi-grid" aria-label="Live metrics">
+      <article class="card">
+        <div class="kpi-label">Cloudflare (1.1.1.1)</div>
+        <div id="kpiCf" class="kpi-value">-- ms</div>
+        <div id="kpiCfMeta" class="kpi-meta">Waiting for probe…</div>
+      </article>
+      <article class="card">
+        <div class="kpi-label">Google DNS (8.8.8.8)</div>
+        <div id="kpiGoog" class="kpi-value">-- ms</div>
+        <div id="kpiGoogMeta" class="kpi-meta">Waiting for probe…</div>
+      </article>
+      <article class="card">
+        <div class="kpi-label">Router (192.168.1.1)</div>
+        <div id="kpiRouter" class="kpi-value">-- ms</div>
+        <div id="kpiRouterMeta" class="kpi-meta">Waiting for probe…</div>
+      </article>
+      <article class="card">
+        <div class="kpi-label">24h Uptime &amp; DNS</div>
+        <div id="kpiUptime" class="kpi-value">--%</div>
+        <div id="kpiDnsMeta" class="kpi-meta">DNS lookup: -- ms</div>
+      </article>
+    </section>
+
+    <section class="card" aria-label="Latency history">
+      <div class="section-head">
+        <h2>Latency History (ISP vs Router)</h2>
+        <div class="range-group" role="group" aria-label="Time range">
+          <button type="button" data-hours="1">1h</button>
+          <button type="button" data-hours="6" class="active">6h</button>
+          <button type="button" data-hours="24">24h</button>
+          <button type="button" data-hours="168">7d</button>
+        </div>
+      </div>
+      <div class="chart-box">
+        <svg id="latencyChart" viewBox="0 0 900 240" role="img" aria-label="Latency time series chart"></svg>
+      </div>
+      <div class="legend">
+        <span class="legend-item"><span class="swatch" style="background:#3fb950"></span>Router (192.168.1.1)</span>
+        <span class="legend-item"><span class="swatch" style="background:#58a6ff"></span>Cloudflare (1.1.1.1)</span>
+        <span class="legend-item"><span class="swatch" style="background:#d29922"></span>Google (8.8.8.8)</span>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Pi system health">
+      <div id="piStats" class="pi-bar">Loading Raspberry Pi Zero W stats…</div>
+    </section>
+
+    <section class="card" aria-label="Periodic speed test">
+      <div class="section-head">
+        <div>
+          <h2>PLDT Speed Test (Every 4h)</h2>
+          <div class="subtitle">Measured over Pi Zero W 2.4 GHz Wi-Fi (~40 Mbps radio ceiling) — ideal for tracking ISP slowdowns</div>
+        </div>
+        <button id="runSpeedBtn" type="button" class="primary">Run Speed Test</button>
+      </div>
+      <div id="speedSummary" class="speed-summary">
+        <span class="subtitle">Waiting for first speed test…</span>
+      </div>
+      <div class="chart-box">
+        <svg id="speedChart" viewBox="0 0 900 180" role="img" aria-label="Download and upload speed history chart"></svg>
+      </div>
+      <div class="legend">
+        <span class="legend-item"><span class="swatch" style="background:#58a6ff"></span>Download (Mbps)</span>
+        <span class="legend-item"><span class="swatch" style="background:#3fb950"></span>Upload (Mbps)</span>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Outage log">
+      <div class="section-head">
+        <h2>Outage History</h2>
+        <span id="outageCount" class="badge muted">0 recorded</span>
+      </div>
+      <div tabindex="0" role="region" aria-labelledby="outagesCaption" class="table-wrapper">
+        <table id="outagesTable">
+          <caption id="outagesCaption">Recorded internet and router outages</caption>
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Started</th>
+              <th>Ended</th>
+              <th>Duration</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody id="outagesBody">
+            <tr><td colspan="5">No outages recorded yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" aria-label="LAN devices">
+      <div class="section-head">
+        <h2>LAN Devices (192.168.1.0/24)</h2>
+        <span id="deviceCount" class="badge ok">Scanning…</span>
+      </div>
+      <div tabindex="0" role="region" aria-labelledby="devicesCaption" class="table-wrapper">
+        <table id="devicesTable">
+          <caption id="devicesCaption">Discovered devices on local Wi-Fi network</caption>
+          <thead>
+            <tr>
+              <th>IP Address</th>
+              <th>Name</th>
+              <th>MAC Address</th>
+              <th>Status</th>
+              <th>Last Seen</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="devicesBody">
+            <tr><td colspan="6">Running initial LAN scan…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Native light-dismiss modal dialog for Wi-Fi QR sharing -->
+  <dialog id="wifiDialog" closedby="any" aria-labelledby="wifiDialogTitle">
+    <form method="dialog" class="dialog-inner">
+      <h2 id="wifiDialogTitle">Scan to Join Wi-Fi</h2>
+      <div id="wifiSsidLabel" class="wifi-ssid-pill">Loading…</div>
+      <div id="qrFrame" class="qr-frame">Generating QR code…</div>
+      <div class="subtitle">Point your phone's camera at this QR code to connect automatically.</div>
+      <div class="dialog-actions">
+        <button type="submit">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Native light-dismiss modal dialog for renaming a LAN device -->
+  <dialog id="renameDialog" closedby="any" aria-labelledby="renameDialogTitle">
+    <form id="renameForm" class="dialog-inner">
+      <h2 id="renameDialogTitle">Name This Device</h2>
+      <div id="renameDeviceMeta" class="subtitle"></div>
+      <input id="renameInput" type="text" maxlength="60" placeholder="e.g. Jerry's MacBook, Living Room TV" autocomplete="off">
+      <div class="dialog-actions" style="gap:0.6rem;">
+        <button type="button" id="cancelRenameBtn">Cancel</button>
+        <button type="submit" class="primary">Save Name</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    let currentHours = 6;
+    let renameTargetMac = "";
+
+    function escHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+    }
+
+    function fmtTime(ts) {
+      if (!ts) return "—";
+      return new Date(ts * 1000).toLocaleString([], {
+        month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit"
+      });
+    }
+
+    function fmtDuration(sec) {
+      if (sec < 60) return `${sec}s`;
+      const m = Math.floor(sec / 60), s = sec % 60;
+      if (m < 60) return `${m}m ${s}s`;
+      const h = Math.floor(m / 60);
+      return `${h}h ${m % 60}m`;
+    }
+
+    function fmtUptime(sec) {
+      if (sec == null) return "—";
+      const d = Math.floor(sec / 86400);
+      const h = Math.floor((sec % 86400) / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      return d > 0 ? `${d}d ${h}h ${m}m` : `${h}h ${m}m`;
+    }
+
+    function setKpi(valEl, metaEl, probe) {
+      if (!probe) {
+        valEl.textContent = "—";
+        metaEl.textContent = "No data yet";
+        return;
+      }
+      if (probe.ok && probe.latency_ms != null) {
+        valEl.textContent = `${probe.latency_ms} ms`;
+        metaEl.innerHTML = `<span class="badge ok">Online</span> Loss: ${probe.loss_pct}%`;
+      } else {
+        valEl.textContent = "DOWN";
+        metaEl.innerHTML = `<span class="badge err">Unreachable</span> Loss: ${probe.loss_pct}%`;
+      }
+    }
+
+    function renderChart(series) {
+      const svg = document.getElementById("latencyChart");
+      const W = 900, H = 240, padL = 48, padR = 14, padT = 16, padB = 28;
+      const allPts = [...(series.router || []), ...(series.cloudflare || []), ...(series.google || [])];
+      if (allPts.length < 2) {
+        svg.innerHTML = `<text x="450" y="125" text-anchor="middle" fill="currentColor" opacity="0.55" font-size="14">Collecting initial samples (every 30s)…</text>`;
+        return;
+      }
+
+      const times = allPts.map(p => p[0]);
+      const minT = Math.min(...times), maxT = Math.max(...times);
+      const spanT = Math.max(maxT - minT, 60);
+
+      const vals = allPts.map(p => p[1]).filter(v => v != null);
+      const maxV = Math.max(25, ...(vals.length ? vals : [25])) * 1.15;
+
+      const x = t => padL + ((t - minT) / spanT) * (W - padL - padR);
+      const y = v => H - padB - (v / maxV) * (H - padT - padB);
+
+      let out = "";
+      // Horizontal grid lines
+      for (let i = 0; i <= 4; i++) {
+        const v = (maxV / 4) * i;
+        const yy = y(v).toFixed(1);
+        out += `<line x1="${padL}" y1="${yy}" x2="${W - padR}" y2="${yy}" stroke="currentColor" stroke-opacity="0.12" />`;
+        out += `<text x="${padL - 8}" y="${Number(yy) + 4}" text-anchor="end" fill="currentColor" opacity="0.6" font-size="11">${Math.round(v)}ms</text>`;
+      }
+
+      // X-axis time labels
+      for (let i = 0; i <= 4; i++) {
+        const t = minT + (spanT / 4) * i;
+        const xx = x(t).toFixed(1);
+        const lbl = new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        out += `<text x="${xx}" y="${H - 8}" text-anchor="middle" fill="currentColor" opacity="0.6" font-size="11">${lbl}</text>`;
+      }
+
+      const colors = { router: "#3fb950", cloudflare: "#58a6ff", google: "#d29922" };
+      for (const key of ["router", "cloudflare", "google"]) {
+        const pts = (series[key] || []).filter(p => p[1] != null);
+        if (pts.length < 2) continue;
+        const d = pts.map((p, idx) => `${idx === 0 ? "M" : "L"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
+        out += `<path d="${d}" fill="none" stroke="${colors[key]}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" />`;
+      }
+
+      svg.innerHTML = out;
+    }
+
+    function renderSpeedChart(tests) {
+      const svg = document.getElementById("speedChart");
+      const W = 900, H = 180, padL = 52, padR = 14, padT = 14, padB = 26;
+      const valid = (tests || []).filter(t => t.ok && t.down_mbps != null).slice().reverse();
+      if (!valid.length) {
+        svg.innerHTML = `<text x="450" y="95" text-anchor="middle" fill="currentColor" opacity="0.55" font-size="14">No speed tests recorded yet — click "Run Speed Test" or wait for the scheduled run.</text>`;
+        return;
+      }
+
+      const maxV = Math.max(10, ...valid.map(t => Math.max(t.down_mbps || 0, t.up_mbps || 0))) * 1.15;
+      const x = idx => valid.length === 1
+        ? padL + (W - padL - padR) / 2
+        : padL + (idx / (valid.length - 1)) * (W - padL - padR);
+      const y = v => H - padB - (v / maxV) * (H - padT - padB);
+
+      let out = "";
+      for (let i = 0; i <= 3; i++) {
+        const v = (maxV / 3) * i;
+        const yy = y(v).toFixed(1);
+        out += `<line x1="${padL}" y1="${yy}" x2="${W - padR}" y2="${yy}" stroke="currentColor" stroke-opacity="0.12" />`;
+        out += `<text x="${padL - 8}" y="${Number(yy) + 4}" text-anchor="end" fill="currentColor" opacity="0.6" font-size="11">${Math.round(v)}M</text>`;
+      }
+
+      if (valid.length >= 2) {
+        const dDown = valid.map((t, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(t.down_mbps).toFixed(1)}`).join(" ");
+        const dUp = valid.map((t, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(t.up_mbps || 0).toFixed(1)}`).join(" ");
+        out += `<path d="${dDown}" fill="none" stroke="#58a6ff" stroke-width="2.4" stroke-linejoin="round" />`;
+        out += `<path d="${dUp}" fill="none" stroke="#3fb950" stroke-width="2.4" stroke-linejoin="round" />`;
+      }
+
+      valid.forEach((t, i) => {
+        const xx = x(i).toFixed(1);
+        out += `<circle cx="${xx}" cy="${y(t.down_mbps).toFixed(1)}" r="3.5" fill="#58a6ff"><title>Down: ${t.down_mbps} Mbps (${fmtTime(t.ts)})</title></circle>`;
+        if (t.up_mbps != null) {
+          out += `<circle cx="${xx}" cy="${y(t.up_mbps).toFixed(1)}" r="3.5" fill="#3fb950"><title>Up: ${t.up_mbps} Mbps (${fmtTime(t.ts)})</title></circle>`;
+        }
+        if (valid.length <= 6 || i === 0 || i === valid.length - 1 || i === Math.floor(valid.length / 2)) {
+          const lbl = new Date(t.ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          out += `<text x="${xx}" y="${H - 7}" text-anchor="middle" fill="currentColor" opacity="0.6" font-size="11">${lbl}</text>`;
+        }
+      });
+
+      svg.innerHTML = out;
+    }
+
+    async function loadAll() {
+      try {
+        const [stRes, histRes, devRes, spRes] = await Promise.all([
+          fetch("/api/status"),
+          fetch(`/api/history?hours=${currentHours}`),
+          fetch("/api/devices"),
+          fetch("/api/speedtests")
+        ]);
+        const st = await stRes.json();
+        const hist = await histRes.json();
+        const dev = await devRes.json();
+        const sp = await spRes.json();
+
+        const dot = document.getElementById("statusDot");
+        const head = document.getElementById("headline");
+        const sub = document.getElementById("subhead");
+
+        if (st.active_outage) {
+          dot.classList.add("down");
+          head.textContent = st.active_outage.kind;
+          sub.textContent = `${st.active_outage.details} • Since ${fmtTime(st.active_outage.start_ts)}`;
+        } else {
+          dot.classList.remove("down");
+          head.textContent = "Internet Online";
+          sub.textContent = `Updated ${fmtTime(st.now)} • ${st.online_devices} LAN devices active`;
+        }
+
+        setKpi(document.getElementById("kpiCf"), document.getElementById("kpiCfMeta"), st.latest.cloudflare);
+        setKpi(document.getElementById("kpiGoog"), document.getElementById("kpiGoogMeta"), st.latest.google);
+        setKpi(document.getElementById("kpiRouter"), document.getElementById("kpiRouterMeta"), st.latest.router);
+
+        document.getElementById("kpiUptime").textContent = `${st.uptime_24h_pct}%`;
+        const dns = st.latest.dns;
+        document.getElementById("kpiDnsMeta").textContent = dns && dns.ok
+          ? `DNS lookup: ${dns.latency_ms} ms`
+          : "DNS lookup: failing";
+
+        const pi = st.pi || {};
+        document.getElementById("piStats").innerHTML = `
+          <span>Host: <strong>${pi.hostname || "pi"}</strong></span>
+          <span>Wi-Fi: <strong>${pi.wifi_ssid || "—"}</strong> (${pi.wifi_signal_dbm != null ? pi.wifi_signal_dbm + " dBm" : "—"})</span>
+          <span>CPU Temp: <strong>${pi.cpu_temp_c != null ? pi.cpu_temp_c + " °C" : "—"}</strong></span>
+          <span>RAM: <strong>${pi.mem_used_mb ?? "—"} / ${pi.mem_total_mb ?? "—"} MB</strong></span>
+          <span>Load: <strong>${pi.load_1m ?? "—"}</strong></span>
+          <span>Uptime: <strong>${fmtUptime(pi.uptime_sec)}</strong></span>
+          <span>SD Free: <strong>${pi.sd_free_gb ?? "—"} GB</strong></span>
+        `;
+
+        renderChart(hist.series || {});
+
+        // Speed test summary + chart
+        const runBtn = document.getElementById("runSpeedBtn");
+        runBtn.disabled = !!sp.running;
+        runBtn.textContent = sp.running ? "Testing…" : "Run Speed Test";
+        const latestSp = (sp.tests || [])[0];
+        const spSum = document.getElementById("speedSummary");
+        if (latestSp && latestSp.ok) {
+          spSum.innerHTML = `
+            <span class="speed-metric" style="color:var(--accent)">${latestSp.down_mbps} <small>Mbps Down</small></span>
+            <span class="speed-metric" style="color:var(--ok)">${latestSp.up_mbps} <small>Mbps Up</small></span>
+            <span class="subtitle">Ping: ${latestSp.ping_ms ?? "—"} ms • Last run: ${fmtTime(latestSp.ts)}</span>
+          `;
+        } else if (latestSp && !latestSp.ok) {
+          spSum.innerHTML = `<span class="badge err">Last test failed</span> <span class="subtitle">${escHtml(latestSp.error || "Unknown error")} (${fmtTime(latestSp.ts)})</span>`;
+        } else {
+          spSum.innerHTML = `<span class="subtitle">${sp.running ? "Running initial speed test…" : "Waiting for first speed test…"}</span>`;
+        }
+        renderSpeedChart(sp.tests || []);
+
+        // Outages table
+        const ob = document.getElementById("outagesBody");
+        const outages = hist.outages || [];
+        document.getElementById("outageCount").textContent = `${outages.length} recorded`;
+        if (!outages.length) {
+          ob.innerHTML = `<tr><td colspan="5">No outages recorded yet.</td></tr>`;
+        } else {
+          ob.innerHTML = outages.map(o => {
+            const dur = (o.end_ts || st.now) - o.start_ts;
+            const endLbl = o.end_ts ? fmtTime(o.end_ts) : `<span class="badge err">Ongoing</span>`;
+            return `<tr>
+              <th>${o.kind}</th>
+              <td>${fmtTime(o.start_ts)}</td>
+              <td>${endLbl}</td>
+              <td>${fmtDuration(Math.max(0, dur))}</td>
+              <td>${o.details || "—"}</td>
+            </tr>`;
+          }).join("");
+        }
+
+        // LAN devices table
+        const db = document.getElementById("devicesBody");
+        const devices = dev.devices || [];
+        const onlineCnt = devices.filter(d => d.online).length;
+        document.getElementById("deviceCount").textContent = `${onlineCnt} online / ${devices.length} seen`;
+        if (!devices.length) {
+          db.innerHTML = `<tr><td colspan="6">Running initial LAN scan…</td></tr>`;
+        } else {
+          db.innerHTML = devices.map(d => {
+            const displayName = d.label
+              ? `<strong>${escHtml(d.label)}</strong>${d.hostname ? ` <span class="subtitle">(${escHtml(d.hostname)})</span>` : ""}`
+              : (d.hostname ? escHtml(d.hostname) : `<span class="subtitle">Unnamed</span>`);
+            const mac = escHtml(d.mac || "");
+            const ip = escHtml(d.ip || "");
+            const lblAttr = escHtml(d.label || "");
+            return `<tr>
+              <th><code>${ip}</code></th>
+              <td>${displayName}</td>
+              <td><code>${mac || "—"}</code></td>
+              <td>${d.online ? '<span class="badge ok">Online</span>' : '<span class="badge muted">Offline</span>'}</td>
+              <td>${fmtTime(d.last_seen)}</td>
+              <td>
+                <div class="row-actions">
+                  ${mac ? `<button type="button" data-action="rename" data-mac="${mac}" data-ip="${ip}" data-label="${lblAttr}">Rename</button>` : ""}
+                  ${mac ? `<button type="button" data-action="wol" data-mac="${mac}" data-name="${escHtml(d.label || d.ip)}">Wake</button>` : ""}
+                </div>
+              </td>
+            </tr>`;
+          }).join("");
+        }
+      } catch (err) {
+        document.getElementById("subhead").textContent = `Refresh error: ${err.message}`;
+      }
+    }
+
+    // Range switcher
+    document.querySelectorAll(".range-group button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".range-group button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentHours = Number(btn.dataset.hours);
+        loadAll();
+      });
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", loadAll);
+
+    // Wi-Fi QR modal with Safari light-dismiss fallback
+    const wifiDialog = document.getElementById("wifiDialog");
+    let qrLoaded = false;
+
+    document.getElementById("openWifiBtn").addEventListener("click", async () => {
+      wifiDialog.showModal();
+      if (qrLoaded) return;
+      try {
+        const res = await fetch("/api/wifi-qr");
+        const data = await res.json();
+        if (data.error) {
+          document.getElementById("qrFrame").textContent = data.error;
+          return;
+        }
+        document.getElementById("wifiSsidLabel").textContent = `Network: ${data.ssid}`;
+        document.getElementById("qrFrame").innerHTML = data.svg;
+        qrLoaded = true;
+      } catch (e) {
+        document.getElementById("qrFrame").textContent = "Failed to load Wi-Fi QR code.";
+      }
+    });
+
+    function enableBackdropFallback(dialog) {
+      if (!("closedBy" in HTMLDialogElement.prototype)) {
+        dialog.addEventListener("click", (event) => {
+          if (event.target !== dialog) return;
+          const rect = dialog.getBoundingClientRect();
+          const inside = (
+            rect.top <= event.clientY && event.clientY <= rect.top + rect.height &&
+            rect.left <= event.clientX && event.clientX <= rect.left + rect.width
+          );
+          if (!inside) dialog.close();
+        });
+      }
+    }
+    enableBackdropFallback(wifiDialog);
+
+    // Manual speed test trigger
+    document.getElementById("runSpeedBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("runSpeedBtn");
+      btn.disabled = true;
+      btn.textContent = "Testing…";
+      try {
+        await fetch("/api/speedtest/run", { method: "POST" });
+        showToast("Speed test started (takes ~10-20s)…");
+        setTimeout(loadAll, 5000);
+        setTimeout(loadAll, 12000);
+        setTimeout(loadAll, 22000);
+      } catch (e) {
+        showToast("Failed to start speed test");
+        btn.disabled = false;
+        btn.textContent = "Run Speed Test";
+      }
+    });
+
+    // Rename & Wake-on-LAN actions
+    const renameDialog = document.getElementById("renameDialog");
+    const renameInput = document.getElementById("renameInput");
+    enableBackdropFallback(renameDialog);
+
+    document.getElementById("cancelRenameBtn").addEventListener("click", () => renameDialog.close());
+
+    document.getElementById("devicesBody").addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const mac = btn.dataset.mac;
+
+      if (action === "rename") {
+        renameTargetMac = mac;
+        document.getElementById("renameDeviceMeta").textContent = `${btn.dataset.ip} • ${mac}`;
+        renameInput.value = btn.dataset.label || "";
+        renameDialog.showModal();
+        renameInput.focus();
+        renameInput.select();
+      } else if (action === "wol") {
+        btn.disabled = true;
+        try {
+          const res = await fetch("/api/devices/wol", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mac })
+          });
+          const data = await res.json();
+          showToast(data.ok ? `Wake-on-LAN packet sent to ${btn.dataset.name}` : `WoL error: ${data.error}`);
+        } catch (err) {
+          showToast("Failed to send Wake-on-LAN packet");
+        } finally {
+          setTimeout(() => { btn.disabled = false; }, 1500);
+        }
+      }
+    });
+
+    document.getElementById("renameForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!renameTargetMac) return;
+      try {
+        const res = await fetch("/api/devices/label", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mac: renameTargetMac, label: renameInput.value.trim() })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          renameDialog.close();
+          showToast(data.label ? `Saved name: ${data.label}` : "Cleared custom name");
+          loadAll();
+        } else {
+          showToast(`Rename error: ${data.error}`);
+        }
+      } catch (err) {
+        showToast("Failed to save device name");
+      }
+    });
+
+    loadAll();
+    setInterval(loadAll, 15000);
+  </script>
+</body>
+</html>
