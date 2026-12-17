@@ -423,6 +423,36 @@
       color: var(--text);
     }
 
+    .camera-stage {
+      background: #0a0d12;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      aspect-ratio: 4 / 3;
+      max-height: 480px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+    }
+    .camera-stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .camera-stage img.flipped {
+      transform: rotate(180deg);
+    }
+    .camera-placeholder {
+      color: #8b949e;
+      font-size: 0.92rem;
+      text-align: center;
+      padding: 1.5rem;
+    }
+
     /* Native Light-Dismiss Modal Dialog for Wi-Fi QR Code */
     dialog {
       border: 1px solid var(--border);
@@ -516,6 +546,25 @@
         <div id="kpiUptime" class="kpi-value">--%</div>
         <div id="kpiDnsMeta" class="kpi-meta">DNS lookup: -- ms</div>
       </article>
+    </section>
+
+    <section class="card" aria-label="Live camera">
+      <div class="section-head">
+        <div>
+          <h2>Live Camera (OV5647)</h2>
+          <div id="cameraSub" class="subtitle">On-demand 640×480 @ 10 fps MJPEG — 0% CPU when stopped</div>
+        </div>
+        <div class="header-actions">
+          <span id="cameraBadge" class="badge muted">Idle</span>
+          <button id="flipCamBtn" type="button">Flip 180°</button>
+          <button id="snapCamBtn" type="button">Snapshot</button>
+          <button id="toggleCamBtn" type="button" class="primary">Start Stream</button>
+        </div>
+      </div>
+      <div class="camera-stage">
+        <img id="cameraImg" alt="Live Raspberry Pi Zero camera stream" hidden>
+        <div id="cameraPlaceholder" class="camera-placeholder">Click <strong>Start Stream</strong> to view live video or <strong>Snapshot</strong> for a 1280×960 photo.</div>
+      </div>
     </section>
 
     <section class="card" aria-label="Latency history">
@@ -1038,6 +1087,69 @@
       } catch (err) {
         showToast("Failed to save device name");
       }
+    });
+
+    // Live Camera controls (on-demand MJPEG stream + HD snapshot + 180 flip)
+    let camStreaming = false;
+    let camFlipped = localStorage.getItem("netmon_cam_flip") === "1";
+    const camImg = document.getElementById("cameraImg");
+    const camPlaceholder = document.getElementById("cameraPlaceholder");
+    const camBadge = document.getElementById("cameraBadge");
+    const toggleCamBtn = document.getElementById("toggleCamBtn");
+    const flipCamBtn = document.getElementById("flipCamBtn");
+
+    function applyCamFlip() {
+      camImg.classList.toggle("flipped", camFlipped);
+      flipCamBtn.classList.toggle("active", camFlipped);
+    }
+    applyCamFlip();
+
+    function stopCameraStream() {
+      camStreaming = false;
+      camImg.removeAttribute("src");
+      camImg.hidden = true;
+      camPlaceholder.hidden = false;
+      camBadge.className = "badge muted";
+      camBadge.textContent = "Idle";
+      toggleCamBtn.textContent = "Start Stream";
+      toggleCamBtn.classList.add("primary");
+    }
+
+    function startCameraStream() {
+      camStreaming = true;
+      camPlaceholder.hidden = true;
+      camImg.hidden = false;
+      camImg.src = `/api/camera/stream?t=${Date.now()}`;
+      camBadge.className = "badge ok";
+      camBadge.textContent = "Live • 10 fps";
+      toggleCamBtn.textContent = "Stop Stream";
+      toggleCamBtn.classList.remove("primary");
+    }
+
+    toggleCamBtn.addEventListener("click", () => {
+      if (camStreaming) stopCameraStream();
+      else startCameraStream();
+    });
+
+    flipCamBtn.addEventListener("click", () => {
+      camFlipped = !camFlipped;
+      localStorage.setItem("netmon_cam_flip", camFlipped ? "1" : "0");
+      applyCamFlip();
+    });
+
+    document.getElementById("snapCamBtn").addEventListener("click", () => {
+      window.open(`/api/camera/snapshot?t=${Date.now()}`, "_blank", "noopener");
+    });
+
+    camImg.addEventListener("error", () => {
+      if (camStreaming) {
+        showToast("Camera stream interrupted");
+        stopCameraStream();
+      }
+    });
+
+    window.addEventListener("beforeunload", () => {
+      if (camStreaming) camImg.removeAttribute("src");
     });
 
     loadAll();

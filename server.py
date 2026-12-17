@@ -23,6 +23,7 @@ BIND = os.environ.get("NETMON_BIND", "0.0.0.0")
 APP_DIR = Path(__file__).resolve().parent
 RAM_DB_DIR = Path(os.environ.get("NETMON_RAM_DIR", "/var/lib/netmon"))
 PERSIST_DIR = Path(os.environ.get("NETMON_PERSIST_DIR", "/media/mmcblk0p1/netmon"))
+IS_ALPINE_DISKLESS = Path("/media/mmcblk0p1").is_dir()
 WPA_CONF = Path(os.environ.get("NETMON_WPA_CONF", "/etc/wpa_supplicant/wpa_supplicant.conf"))
 
 RAM_DB = RAM_DB_DIR / "netmon.db"
@@ -114,8 +115,11 @@ def init_db():
 
 
 def sync_db_to_sd():
-    """Safely snapshot RAM SQLite DB to /media/mmcblk0p1/netmon/netmon.db."""
+    """On Alpine diskless mode, snapshot RAM SQLite DB to /media/mmcblk0p1/netmon/netmon.db."""
     global last_sync_ts
+    if not IS_ALPINE_DISKLESS:
+        last_sync_ts = int(time.time())
+        return
     try:
         # Ensure /media/mmcblk0p1 is mounted read-write before writing
         subprocess.run(
@@ -311,13 +315,37 @@ def scan_lan_once():
 
 
 def read_wifi_credentials():
-    """Read SSID and PSK from /etc/wpa_supplicant/wpa_supplicant.conf."""
-    if not WPA_CONF.exists():
-        return None, None
-    text = WPA_CONF.read_text(encoding="utf-8", errors="ignore")
-    ssid_m = re.search(r'ssid="([^"]+)"', text)
-    psk_m = re.search(r'psk="([^"]+)"', text)
-    return (ssid_m.group(1) if ssid_m else None), (psk_m.group(1) if psk_m else None)
+    """Read SSID and PSK from wpa_supplicant.conf, NetworkManager, or cloud-init network-config."""
+    if WPA_CONF.exists():
+        text = WPA_CONF.read_text(encoding="utf-8", errors="ignore")
+        ssid_m = re.search(r'ssid="([^"]+)"', text)
+        psk_m = re.search(r'psk="([^"]+)"', text)
+        if ssid_m:
+            return ssid_m.group(1), (psk_m.group(1) if psk_m else None)
+
+    nm_dir = Path("/etc/NetworkManager/system-connections")
+    if nm_dir.is_dir():
+        for p in sorted(nm_dir.glob("*.nmconnection")):
+            try:
+                text = p.read_text(encoding="utf-8", errors="ignore")
+                ssid_m = re.search(r"^ssid=(.+)$", text, re.MULTILINE)
+                psk_m = re.search(r"^psk=(.+)$", text, re.MULTILINE)
+                if ssid_m:
+                    return ssid_m.group(1).strip(), (psk_m.group(1).strip() if psk_m else None)
+            except Exception:
+                continue
+
+    for nc in (Path("/boot/firmware/network-config"), Path("/boot/network-config")):
+        if nc.exists():
+            try:
+                text = nc.read_text(encoding="utf-8", errors="ignore")
+                m = re.search(r'access-points:\s*\n\s+"?([^":\n]+)"?:\s*\n\s+password:\s*"?([^"\n]+)"?', text)
+                if m:
+                    return m.group(1).strip(), m.group(2).strip()
+            except Exception:
+                continue
+
+    return None, None
 
 
 def escape_wifi_qr(val: str) -> str:
@@ -398,11 +426,155 @@ def get_pi_stats():
     except Exception:
         pass
     try:
-        usage = shutil.disk_usage("/media/mmcblk0p1")
+        usage = shutil.disk_usage("/media/mmcblk0p1" if IS_ALPINE_DISKLESS else "/")
         stats["sd_free_gb"] = round(usage.free / (1024 ** 3), 2)
     except Exception:
         pass
     return stats
+
+
+class CameraStreamer:
+    """On-demand MJPEG streamer using rpicam-vid (0% CPU when no viewers connected)."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.cond = threading.Condition(self.lock)
+        self.viewers = 0
+        self.proc = None
+        self.frame = None
+        self.frame_seq = 0
+        self.last_viewer_ts = 0.0
+        self.reader_thread = None
+
+    def available(self) -> bool:
+        return shutil.which("rpicam-vid") is not None
+
+    def _start_locked(self):
+        if self.proc is not None and self.proc.poll() is None:
+            return
+        cmd = [
+            "rpicam-vid",
+            "--codec", "mjpeg",
+            "--width", "640",
+            "--height", "480",
+            "--framerate", "10",
+            "--quality", "75",
+            "--nopreview",
+            "-t", "0",
+            "-o", "-",
+        ]
+        self.proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            bufsize=0,
+        )
+        self.reader_thread = threading.Thread(target=self._read_loop, args=(self.proc,), daemon=True)
+        self.reader_thread.start()
+
+    def _stop_locked(self):
+        p = self.proc
+        self.proc = None
+        if p is not None and p.poll() is None:
+            try:
+                p.terminate()
+                p.wait(timeout=2)
+            except Exception:
+                try:
+                    p.kill()
+                except Exception:
+                    pass
+
+    def _read_loop(self, proc):
+        buf = bytearray()
+        stdout = proc.stdout
+        try:
+            while not stop_event.is_set() and proc.poll() is None:
+                chunk = stdout.read(16384)
+                if not chunk:
+                    break
+                buf.extend(chunk)
+                while True:
+                    soi = buf.find(b"\xff\xd8")
+                    if soi == -1:
+                        buf.clear()
+                        break
+                    eoi = buf.find(b"\xff\xd9", soi + 2)
+                    if eoi == -1:
+                        if soi > 0:
+                            del buf[:soi]
+                        if len(buf) > 1_000_000:
+                            buf.clear()
+                        break
+                    jpg = bytes(buf[soi : eoi + 2])
+                    del buf[: eoi + 2]
+                    with self.lock:
+                        self.frame = jpg
+                        self.frame_seq += 1
+                        self.cond.notify_all()
+                with self.lock:
+                    if self.viewers == 0 and (time.monotonic() - self.last_viewer_ts) > 3.0:
+                        self._stop_locked()
+                        break
+        finally:
+            with self.lock:
+                if self.proc is proc:
+                    self._stop_locked()
+                self.cond.notify_all()
+
+    def acquire(self):
+        with self.lock:
+            self.viewers += 1
+            self.last_viewer_ts = time.monotonic()
+            self._start_locked()
+
+    def release(self):
+        with self.lock:
+            self.viewers = max(0, self.viewers - 1)
+            self.last_viewer_ts = time.monotonic()
+            if self.viewers == 0:
+                threading.Timer(3.5, self._maybe_stop).start()
+
+    def _maybe_stop(self):
+        with self.lock:
+            if self.viewers == 0 and (time.monotonic() - self.last_viewer_ts) >= 3.0:
+                self._stop_locked()
+
+    def next_frame(self, last_seq: int, timeout: float = 5.0):
+        with self.lock:
+            if self.frame_seq == last_seq:
+                self.cond.wait(timeout=timeout)
+            return self.frame, self.frame_seq
+
+    def snapshot(self):
+        with self.lock:
+            if self.proc is not None and self.proc.poll() is None and self.frame:
+                return self.frame
+        if shutil.which("rpicam-still"):
+            proc = subprocess.run(
+                [
+                    "rpicam-still",
+                    "--width", "1280",
+                    "--height", "960",
+                    "--quality", "85",
+                    "--nopreview",
+                    "--timeout", "800",
+                    "-o", "-",
+                ],
+                capture_output=True,
+                timeout=12,
+            )
+            if proc.returncode == 0 and proc.stdout.startswith(b"\xff\xd8"):
+                return proc.stdout
+        return None
+
+    def stop(self):
+        with self.lock:
+            self.viewers = 0
+            self._stop_locked()
+
+
+camera = CameraStreamer()
 
 
 def probe_loop():
@@ -703,6 +875,55 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json({"error": err, "ssid": ssid}, code=500)
             return self._send_json({"ssid": ssid, "svg": svg})
 
+        if parsed.path == "/api/camera/status":
+            return self._send_json({
+                "available": camera.available(),
+                "viewers": camera.viewers,
+                "active": camera.proc is not None and camera.proc.poll() is None,
+            })
+
+        if parsed.path == "/api/camera/snapshot":
+            jpg = camera.snapshot()
+            if not jpg:
+                return self._send_json({"error": "Camera snapshot failed"}, code=503)
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(jpg)))
+            self.end_headers()
+            self.wfile.write(jpg)
+            return
+
+        if parsed.path == "/api/camera/stream":
+            if not camera.available():
+                return self._send_json({"error": "rpicam-vid not available"}, code=503)
+            self.send_response(200)
+            self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+            self.send_header("Pragma", "no-cache")
+            self.end_headers()
+            camera.acquire()
+            seq = -1
+            try:
+                while not stop_event.is_set():
+                    jpg, seq = camera.next_frame(seq, timeout=6.0)
+                    if not jpg:
+                        break
+                    part = (
+                        b"--frame\r\n"
+                        b"Content-Type: image/jpeg\r\n"
+                        + f"Content-Length: {len(jpg)}\r\n\r\n".encode("ascii")
+                        + jpg
+                        + b"\r\n"
+                    )
+                    self.wfile.write(part)
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            finally:
+                camera.release()
+            return
+
         self.send_error(404)
 
     def do_POST(self):
@@ -774,6 +995,7 @@ def main():
     try:
         server.serve_forever()
     finally:
+        camera.stop()
         sync_db_to_sd()
 
 
